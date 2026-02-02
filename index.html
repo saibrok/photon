@@ -119,6 +119,10 @@
         margin-bottom: 4px;
       }
 
+      .aspect {
+        margin-bottom: 10px;
+      }
+
       input[type='file'],
       input[type='number'] {
         width: 100%;
@@ -320,24 +324,27 @@
             <span class="material-symbols-rounded">crop</span>
             <h2>Обрезка</h2>
           </div>
-          <label for="aspectSelect">Соотношение сторон</label>
-          <select
-            id="aspectSelect"
-            style="
-              width: 100%;
-              padding: 8px 10px;
-              border-radius: 10px;
-              border: 1px solid var(--line);
-              background: #fff;
-              font-size: 14px;
-            "
-          >
-            <option value="free">Произвольное</option>
-            <option value="16:9">16:9</option>
-            <option value="1:1">1:1</option>
-            <option value="2:3">2:3</option>
-            <option value="3:4">3:4</option>
-          </select>
+          <div class="aspect">
+            <label for="aspectSelect">Соотношение сторон</label>
+            <select
+              id="aspectSelect"
+              style="
+                width: 100%;
+                padding: 8px 10px;
+                border-radius: 10px;
+                border: 1px solid var(--line);
+                background: #fff;
+                font-size: 14px;
+              "
+            >
+              <option value="free">Произвольное</option>
+              <option value="16:9">16:9</option>
+              <option value="1:1">1:1</option>
+              <option value="2:3">2:3</option>
+              <option value="3:4">3:4</option>
+            </select>
+          </div>
+
           <div class="toolbar">
             <button
               id="cropBtn"
