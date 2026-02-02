@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Photo Editor — Crop & Resize</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --ink: #1f1b16;
+      --accent: #d66b3e;
+      --muted: #5b534a;
+      --panel: #fff8f1;
+      --line: #e7ddcf;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans", "Arial", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(1200px 600px at 20% 0%, #fff4e8 0%, transparent 60%),
+        radial-gradient(800px 500px at 90% 10%, #ffe4d6 0%, transparent 55%),
+        var(--bg);
+      max-height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      padding: 28px 24px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0.3px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 18px;
+      padding: 12px 24px 28px;
+      height: calc(100vh - 80px);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(31, 27, 22, 0.08);
+    }
+
+    .panel h2 {
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 0 0 10px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: auto;
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    input[type="file"],
+    input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #fff;
+      font-size: 14px;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn.ghost {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--ink);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    .canvas-viewport {
+      position: relative;
+      flex: 1;
+      overflow: auto;
+      border-radius: 12px;
+      cursor: grab;
+    }
+
+    .canvas-stack {
+      position: relative;
+    }
+
+    canvas {
+      display: block;
+      max-height: 100%;
+      background: #fff;
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+    }
+
+    #overlayCanvas {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      pointer-events: auto;
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toggles {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Онлайн редактор изображений</h1>
+    <div class="hint">Функции: обрезка и изменение размера</div>
+  </header>
+
+  <main>
+    <section class="panel controls">
+      <div>
+        <h2>Файл</h2>
+        <input id="fileInput" type="file" accept="image/*" />
+      </div>
+
+      <div>
+        <h2>Размер</h2>
+        <div class="row">
+          <div>
+            <label for="widthInput">Ширина (px)</label>
+            <input id="widthInput" type="number" min="1" step="1" />
+          </div>
+          <div>
+            <label for="heightInput">Высота (px)</label>
+            <input id="heightInput" type="number" min="1" step="1" />
+          </div>
+        </div>
+        <div class="toggles" style="margin-top: 8px;">
+          <input id="lockAspect" type="checkbox" checked />
+          <label for="lockAspect">Сохранять пропорции</label>
+        </div>
+        <div class="toolbar" style="margin-top: 10px;">
+          <button id="resizeBtn" class="btn primary" disabled>Изменить размер</button>
+          <button id="resetBtn" class="btn ghost" disabled>Сбросить к оригиналу</button>
+        </div>
+      </div>
+
+      <div>
+        <h2>Обрезка</h2>
+        <label for="aspectSelect">Соотношение сторон</label>
+        <select id="aspectSelect" style="width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 14px;">
+          <option value="free">Произвольное</option>
+          <option value="16:9">16:9</option>
+          <option value="1:1">1:1</option>
+          <option value="2:3">2:3</option>
+          <option value="3:4">3:4</option>
+        </select>
+        <div class="toolbar">
+          <button id="cropBtn" class="btn primary" disabled>Обрезать</button>
+          <button id="clearCropBtn" class="btn ghost" disabled>Сбросить выделение</button>
+        </div>
+        <div class="hint" style="margin-top: 8px;">
+          Нажмите «Обрезать», чтобы появилась рамка. Двигайте и меняйте её размер.
+        </div>
+      </div>
+
+      <div>
+        <h2>Экспорт</h2>
+        <div class="toolbar">
+          <button id="downloadBtn" class="btn ghost" disabled>Скачать PNG</button>
+        </div>
+      </div>
+
+      <div>
+        <h2>Масштаб</h2>
+        <label for="zoomInput">Зум (%)</label>
+        <input id="zoomInput" type="range" min="10" max="400" value="100" />
+        <div class="hint" id="zoomValue">100%</div>
+      </div>
+    </section>
+
+    <section class="panel canvas-wrap">
+      <div class="canvas-viewport">
+        <div class="canvas-stack">
+          <canvas id="imageCanvas" width="960" height="540"></canvas>
+          <canvas id="overlayCanvas" width="960" height="540"></canvas>
+        </div>
+      </div>
+      <div class="hint">Полотно масштабируется под ширину, фактическое разрешение сохраняется.</div>
+    </section>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById("fileInput");
+    const imageCanvas = document.getElementById("imageCanvas");
+    const overlayCanvas = document.getElementById("overlayCanvas");
+    const imageCtx = imageCanvas.getContext("2d");
+    const overlayCtx = overlayCanvas.getContext("2d");
+
+    const widthInput = document.getElementById("widthInput");
+    const heightInput = document.getElementById("heightInput");
+    const lockAspect = document.getElementById("lockAspect");
+    const aspectSelect = document.getElementById("aspectSelect");
+    const zoomInput = document.getElementById("zoomInput");
+    const zoomValue = document.getElementById("zoomValue");
+    const canvasViewport = document.querySelector(".canvas-viewport");
+
+    const resizeBtn = document.getElementById("resizeBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const cropBtn = document.getElementById("cropBtn");
+    const clearCropBtn = document.getElementById("clearCropBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
+
+    let originalImage = null;
+    let workingImage = null;
+    let aspectRatio = 1;
+
+    let isDragging = false;
+    let cropMode = false;
+    let cropStart = null;
+    let cropRect = null;
+    let activeHandle = null;
+    let startRect = null;
+    let isPanning = false;
+    let panStart = null;
+
+    const baseHandleSize = 10;
+    let zoom = 1;
+
+    function enableControls(enabled) {
+      resizeBtn.disabled = !enabled;
+      resetBtn.disabled = !enabled;
+      cropBtn.disabled = !enabled;
+      clearCropBtn.disabled = !enabled;
+      downloadBtn.disabled = !enabled;
+    }
+
+    function drawImage() {
+      if (!workingImage) return;
+      overlayCanvas.style.pointerEvents = cropMode ? "auto" : "none";
+      if (!cropMode) {
+        overlayCanvas.style.cursor = "default";
+      }
+      imageCanvas.width = workingImage.width;
+      imageCanvas.height = workingImage.height;
+      overlayCanvas.width = workingImage.width;
+      overlayCanvas.height = workingImage.height;
+      applyZoom();
+      imageCtx.clearRect(0, 0, imageCanvas.width, imageCanvas.height);
+      imageCtx.drawImage(workingImage, 0, 0);
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      if (cropRect) {
+        overlayCtx.save();
+        overlayCtx.strokeStyle = "#d66b3e";
+        overlayCtx.lineWidth = 2 / zoom;
+        overlayCtx.setLineDash([8 / zoom, 4 / zoom]);
+        overlayCtx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+        overlayCtx.fillStyle = "rgba(214, 107, 62, 0.2)";
+        overlayCtx.fillRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+        if (cropMode) {
+          overlayCtx.setLineDash([]);
+          overlayCtx.fillStyle = "#fff8f1";
+          overlayCtx.strokeStyle = "#d66b3e";
+          getHandlePoints(cropRect).forEach((p) => {
+            const size = baseHandleSize / zoom;
+            overlayCtx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+            overlayCtx.strokeRect(p.x - size / 2, p.y - size / 2, size, size);
+          });
+        }
+        overlayCtx.restore();
+      }
+    }
+
+    function applyZoom() {
+      if (!workingImage) return;
+      const scaledW = Math.round(workingImage.width * zoom);
+      const scaledH = Math.round(workingImage.height * zoom);
+      imageCanvas.style.width = `${scaledW}px`;
+      imageCanvas.style.height = `${scaledH}px`;
+      overlayCanvas.style.width = `${scaledW}px`;
+      overlayCanvas.style.height = `${scaledH}px`;
+    }
+
+    function updateInputsFromImage() {
+      if (!workingImage) return;
+      widthInput.value = workingImage.width;
+      heightInput.value = workingImage.height;
+      aspectRatio = workingImage.width / workingImage.height;
+    }
+
+    function loadImage(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          originalImage = img;
+          workingImage = img;
+          cropRect = null;
+          zoom = 1;
+          zoomInput.value = 100;
+          zoomValue.textContent = "100%";
+          updateInputsFromImage();
+          enableControls(true);
+          drawImage();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    fileInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (file) loadImage(file);
+    });
+
+    function normalizeRect(start, end) {
+      const x = Math.min(start.x, end.x);
+      const y = Math.min(start.y, end.y);
+      const w = Math.abs(start.x - end.x);
+      const h = Math.abs(start.y - end.y);
+      return { x, y, w, h };
+    }
+
+    function getAspectRatio() {
+      const value = aspectSelect.value;
+      if (value === "free") return null;
+      const parts = value.split(":").map(Number);
+      if (parts.length !== 2 || parts.some((n) => !Number.isFinite(n) || n <= 0)) return null;
+      return parts[0] / parts[1];
+    }
+
+    function clampRect(rect) {
+      rect.w = Math.max(1, rect.w);
+      rect.h = Math.max(1, rect.h);
+      rect.x = Math.max(0, Math.min(rect.x, imageCanvas.width - rect.w));
+      rect.y = Math.max(0, Math.min(rect.y, imageCanvas.height - rect.h));
+      rect.w = Math.min(rect.w, imageCanvas.width - rect.x);
+      rect.h = Math.min(rect.h, imageCanvas.height - rect.y);
+      return rect;
+    }
+
+    function clampRectPosition(rect) {
+      rect.x = Math.max(0, Math.min(rect.x, imageCanvas.width - rect.w));
+      rect.y = Math.max(0, Math.min(rect.y, imageCanvas.height - rect.h));
+      return rect;
+    }
+
+    function getHandlePoints(rect) {
+      const x = rect.x;
+      const y = rect.y;
+      const w = rect.w;
+      const h = rect.h;
+      return [
+        { key: "nw", x: x, y: y },
+        { key: "n", x: x + w / 2, y: y },
+        { key: "ne", x: x + w, y: y },
+        { key: "e", x: x + w, y: y + h / 2 },
+        { key: "se", x: x + w, y: y + h },
+        { key: "s", x: x + w / 2, y: y + h },
+        { key: "sw", x: x, y: y + h },
+        { key: "w", x: x, y: y + h / 2 },
+      ];
+    }
+
+    function getHandleAtPos(pos) {
+      if (!cropRect) return null;
+      const handleSize = baseHandleSize / zoom;
+      for (const handle of getHandlePoints(cropRect)) {
+        const withinX = Math.abs(pos.x - handle.x) <= handleSize;
+        const withinY = Math.abs(pos.y - handle.y) <= handleSize;
+        if (withinX && withinY) return handle.key;
+      }
+      if (
+        pos.x >= cropRect.x &&
+        pos.x <= cropRect.x + cropRect.w &&
+        pos.y >= cropRect.y &&
+        pos.y <= cropRect.y + cropRect.h
+      ) {
+        return "move";
+      }
+      return null;
+    }
+
+    function getCursorForHandle(handle) {
+      if (!handle) return "default";
+      if (handle === "move") return "move";
+      if (handle === "n" || handle === "s") return "ns-resize";
+      if (handle === "e" || handle === "w") return "ew-resize";
+      if (handle === "ne" || handle === "sw") return "nesw-resize";
+      return "nwse-resize";
+    }
+
+    function updateOverlayCursor(pos) {
+      if (!cropMode || !cropRect) {
+        overlayCanvas.style.cursor = "default";
+        return;
+      }
+      const handle = getHandleAtPos(pos);
+      overlayCanvas.style.cursor = getCursorForHandle(handle);
+    }
+
+    function createDefaultCropRect() {
+      const ar = getAspectRatio();
+      const margin = 0.1;
+      let w = imageCanvas.width * (1 - margin * 2);
+      let h = imageCanvas.height * (1 - margin * 2);
+      if (ar) {
+        if (w / h > ar) {
+          w = h * ar;
+        } else {
+          h = w / ar;
+        }
+      }
+      return {
+        x: Math.round((imageCanvas.width - w) / 2),
+        y: Math.round((imageCanvas.height - h) / 2),
+        w: Math.round(w),
+        h: Math.round(h),
+      };
+    }
+
+    function applyAspectToRect(rect, ar, handle) {
+      if (!ar) return rect;
+      let next = { ...rect };
+      if (["n", "s"].includes(handle)) {
+        next.w = next.h * ar;
+        next.x = rect.x + (rect.w - next.w) / 2;
+      } else if (["e", "w"].includes(handle)) {
+        next.h = next.w / ar;
+        next.y = rect.y + (rect.h - next.h) / 2;
+      } else {
+        if (Math.abs(next.w / rect.w - 1) >= Math.abs(next.h / rect.h - 1)) {
+          next.h = next.w / ar;
+        } else {
+          next.w = next.h * ar;
+        }
+      }
+      return next;
+    }
+
+    function getAnchorPoint(rect, handle) {
+      const ax = handle.includes("w") ? rect.x + rect.w : rect.x;
+      const ay = handle.includes("n") ? rect.y + rect.h : rect.y;
+      if (handle === "n") return { x: rect.x + rect.w / 2, y: rect.y + rect.h };
+      if (handle === "s") return { x: rect.x + rect.w / 2, y: rect.y };
+      if (handle === "e") return { x: rect.x, y: rect.y + rect.h / 2 };
+      if (handle === "w") return { x: rect.x + rect.w, y: rect.y + rect.h / 2 };
+      return { x: ax, y: ay };
+    }
+
+    function fitRectToBounds(rect, anchor, ar, handle) {
+      if (!ar) return clampRect(rect);
+      let next = { ...rect };
+      const maxRight = imageCanvas.width;
+      const maxBottom = imageCanvas.height;
+
+      let maxW = 0;
+      let maxH = 0;
+      if (handle.includes("w")) maxW = anchor.x;
+      else if (handle.includes("e")) maxW = maxRight - anchor.x;
+      else maxW = Math.min(anchor.x, maxRight - anchor.x) * 2;
+
+      if (handle.includes("n")) maxH = anchor.y;
+      else if (handle.includes("s")) maxH = maxBottom - anchor.y;
+      else maxH = Math.min(anchor.y, maxBottom - anchor.y) * 2;
+
+      const scale = Math.min(1, maxW / next.w, maxH / next.h);
+      next.w = Math.max(1, next.w * scale);
+      next.h = Math.max(1, next.h * scale);
+
+      if (handle.includes("w")) next.x = anchor.x - next.w;
+      else if (handle.includes("e")) next.x = anchor.x;
+      else next.x = anchor.x - next.w / 2;
+
+      if (handle.includes("n")) next.y = anchor.y - next.h;
+      else if (handle.includes("s")) next.y = anchor.y;
+      else next.y = anchor.y - next.h / 2;
+
+      return clampRectPosition(next);
+    }
+
+    function getMousePos(evt) {
+      const rect = overlayCanvas.getBoundingClientRect();
+      const scaleX = overlayCanvas.width / rect.width;
+      const scaleY = overlayCanvas.height / rect.height;
+      const x = (evt.clientX - rect.left) * scaleX;
+      const y = (evt.clientY - rect.top) * scaleY;
+      return {
+        x: Math.max(0, Math.min(overlayCanvas.width, Math.round(x))),
+        y: Math.max(0, Math.min(overlayCanvas.height, Math.round(y))),
+      };
+    }
+
+    overlayCanvas.addEventListener("mousedown", (e) => {
+      if (!workingImage || !cropMode) return;
+      const pos = getMousePos(e);
+      activeHandle = getHandleAtPos(pos);
+      if (!activeHandle) return;
+      isDragging = true;
+      cropStart = pos;
+      startRect = { ...cropRect };
+    });
+
+    overlayCanvas.addEventListener("mousemove", (e) => {
+      if (!workingImage || !cropMode || isDragging) return;
+      updateOverlayCursor(getMousePos(e));
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (isPanning && panStart) {
+        const dx = e.clientX - panStart.x;
+        const dy = e.clientY - panStart.y;
+        canvasViewport.scrollLeft = panStart.scrollLeft - dx;
+        canvasViewport.scrollTop = panStart.scrollTop - dy;
+        return;
+      }
+      if (!isDragging || !workingImage || !cropMode) return;
+      const pos = getMousePos(e);
+      const dx = pos.x - cropStart.x;
+      const dy = pos.y - cropStart.y;
+      let next = { ...startRect };
+      const ar = getAspectRatio();
+      const anchor = getAnchorPoint(startRect, activeHandle);
+
+      if (activeHandle === "move") {
+        next.x = startRect.x + dx;
+        next.y = startRect.y + dy;
+        cropRect = clampRectPosition(next);
+        drawImage();
+        return;
+      } else {
+        if (activeHandle.includes("n")) {
+          next.y = startRect.y + dy;
+          next.h = startRect.h - dy;
+        }
+        if (activeHandle.includes("s")) {
+          next.h = startRect.h + dy;
+        }
+        if (activeHandle.includes("w")) {
+          next.x = startRect.x + dx;
+          next.w = startRect.w - dx;
+        }
+        if (activeHandle.includes("e")) {
+          next.w = startRect.w + dx;
+        }
+
+        if (ar) {
+          next = applyAspectToRect(next, ar, activeHandle);
+          if (activeHandle.includes("n")) {
+            next.y = startRect.y + (startRect.h - next.h);
+          }
+          if (activeHandle.includes("w")) {
+            next.x = startRect.x + (startRect.w - next.w);
+          }
+        }
+      }
+
+      cropRect = fitRectToBounds(next, anchor, ar, activeHandle);
+      drawImage();
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (isPanning) {
+        isPanning = false;
+        panStart = null;
+        canvasViewport.style.cursor = "grab";
+        return;
+      }
+      if (!isDragging) return;
+      isDragging = false;
+      activeHandle = null;
+      updateOverlayCursor(getMousePos(e));
+      if (cropRect && (cropRect.w < 4 || cropRect.h < 4)) {
+        cropRect = null;
+      }
+      drawImage();
+    });
+
+    clearCropBtn.addEventListener("click", () => {
+      cropRect = cropMode ? createDefaultCropRect() : null;
+      drawImage();
+    });
+
+    cropBtn.addEventListener("click", () => {
+      if (!workingImage) return;
+      if (!cropMode) {
+        cropMode = true;
+        cropRect = createDefaultCropRect();
+        cropBtn.textContent = "Применить обрезку";
+        drawImage();
+        updateOverlayCursor({ x: cropRect.x + 1, y: cropRect.y + 1 });
+        return;
+      }
+
+      if (!cropRect) return;
+      const { x, y, w, h } = cropRect;
+      const temp = document.createElement("canvas");
+      temp.width = w;
+      temp.height = h;
+      temp.getContext("2d").drawImage(workingImage, x, y, w, h, 0, 0, w, h);
+
+      const newImg = new Image();
+      newImg.onload = () => {
+        workingImage = newImg;
+        cropRect = null;
+        cropMode = false;
+        cropBtn.textContent = "Обрезать";
+        updateInputsFromImage();
+        drawImage();
+      };
+      newImg.src = temp.toDataURL("image/png");
+    });
+
+    function resizeImage(newWidth, newHeight) {
+      const temp = document.createElement("canvas");
+      temp.width = newWidth;
+      temp.height = newHeight;
+      temp.getContext("2d").drawImage(workingImage, 0, 0, newWidth, newHeight);
+
+      const newImg = new Image();
+      newImg.onload = () => {
+        workingImage = newImg;
+        cropRect = null;
+        updateInputsFromImage();
+        drawImage();
+      };
+      newImg.src = temp.toDataURL("image/png");
+    }
+
+    resizeBtn.addEventListener("click", () => {
+      if (!workingImage) return;
+      const w = parseInt(widthInput.value, 10);
+      const h = parseInt(heightInput.value, 10);
+      if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return;
+      resizeImage(w, h);
+    });
+
+    widthInput.addEventListener("input", () => {
+      if (!lockAspect.checked || !workingImage) return;
+      const w = parseInt(widthInput.value, 10);
+      if (!Number.isFinite(w) || w <= 0) return;
+      heightInput.value = Math.round(w / aspectRatio);
+    });
+
+    heightInput.addEventListener("input", () => {
+      if (!lockAspect.checked || !workingImage) return;
+      const h = parseInt(heightInput.value, 10);
+      if (!Number.isFinite(h) || h <= 0) return;
+      widthInput.value = Math.round(h * aspectRatio);
+    });
+
+    resetBtn.addEventListener("click", () => {
+      if (!originalImage) return;
+      workingImage = originalImage;
+      cropRect = null;
+      cropMode = false;
+      cropBtn.textContent = "Обрезать";
+      updateInputsFromImage();
+      drawImage();
+    });
+
+    aspectSelect.addEventListener("change", () => {
+      if (!cropMode || !cropRect) return;
+      const ar = getAspectRatio();
+      if (!ar) return;
+      cropRect = clampRect(createDefaultCropRect());
+      drawImage();
+    });
+
+    zoomInput.addEventListener("input", () => {
+      zoom = parseInt(zoomInput.value, 10) / 100;
+      zoomValue.textContent = `${Math.round(zoom * 100)}%`;
+      drawImage();
+    });
+
+    canvasViewport.addEventListener("mousedown", (e) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      isPanning = true;
+      panStart = {
+        x: e.clientX,
+        y: e.clientY,
+        scrollLeft: canvasViewport.scrollLeft,
+        scrollTop: canvasViewport.scrollTop,
+      };
+      canvasViewport.style.cursor = "grabbing";
+    });
+
+    canvasViewport.addEventListener("wheel", (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -5 : 5;
+        const next = Math.min(400, Math.max(10, Math.round(zoom * 100) + delta));
+        zoom = next / 100;
+        zoomInput.value = String(next);
+        zoomValue.textContent = `${next}%`;
+        drawImage();
+        return;
+      }
+      if (e.shiftKey) {
+        canvasViewport.scrollLeft += e.deltaY;
+      } else {
+        canvasViewport.scrollTop += e.deltaY;
+      }
+    }, { passive: false });
+
+    downloadBtn.addEventListener("click", () => {
+      if (!workingImage) return;
+      const link = document.createElement("a");
+      link.download = "edited-image.png";
+      link.href = imageCanvas.toDataURL("image/png");
+      link.click();
+    });
+
+    enableControls(false);
+  </script>
+</body>
+</html>
